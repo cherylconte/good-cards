@@ -1,0 +1,433 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cards Start Face Down</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    background: #f0f0f0;
+    user-select: none;
+  }
+  #settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 15px;
+    background: white;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    border-bottom: 1px solid #ccc;
+  }
+  #settings > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 110px;
+  }
+  label {
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+    white-space: nowrap;
+  }
+  input[type=number], select, input[type=color] {
+    padding: 5px;
+    font-size: 1rem;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  button {
+    padding: 8px 16px;
+    font-size: 1rem;
+    cursor: pointer;
+    border: none;
+    background-color: #0066cc;
+    color: white;
+    border-radius: 4px;
+    margin-top: 20px;
+    flex-shrink: 0;
+  }
+  button:hover {
+    background-color: #004a99;
+  }
+  #deck-container {
+    position: relative;
+    width: 100%;
+    height: 600px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 0 8px rgba(0,0,0,0.15);
+    overflow: visible;
+    transition: background-color 0.3s;
+  }
+  .card {
+    position: absolute;
+    border-radius: 12px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    cursor: pointer;
+    user-select: none;
+    transform-style: preserve-3d;
+    transition: transform 0.6s;
+    will-change: transform, left, top;
+    top: 20px;
+    left: 20px;
+    width: 120px;
+    height: 180px;
+    z-index: 100;
+
+
+    /* KEY: start face down, back visible */
+    transform: rotateY(0deg);
+  }
+  .card.flipped {
+    transform: rotateY(180deg);
+    cursor: grab;
+  }
+  .face, .back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    user-select: none;
+  }
+  .face {
+    background: white;
+    color: #222;
+    font-weight: bold;
+    font-size: 3rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: 2px solid #444;
+    transform: rotateY(180deg); /* face rotated 180deg */
+  }
+  .back {
+    transform: rotateY(0deg); /* back is front side by default */
+    border: 2px solid #444;
+  }
+  @media (max-width: 650px) {
+    #settings > div {
+      min-width: 48%;
+    }
+    button {
+      margin-top: 10px;
+      width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+
+<div id="settings">
+  <div>
+    <label for="minNumber">Min Number:</label>
+    <input type="number" id="minNumber" value="0" min="0" max="100" />
+  </div>
+  <div>
+    <label for="maxNumber">Max Number:</label>
+    <input type="number" id="maxNumber" value="20" min="0" max="100" />
+  </div>
+  <div>
+    <label for="numSets">Number of Sets:</label>
+    <input type="number" id="numSets" value="1" min="1" max="10" />
+  </div>
+  <div>
+    <label for="cardWidth">Card Width (px):</label>
+    <input type="number" id="cardWidth" value="120" min="40" max="400" />
+  </div>
+  <div>
+    <label for="cardHeight">Card Height (px):</label>
+    <input type="number" id="cardHeight" value="180" min="60" max="600" />
+  </div>
+  <div>
+    <label for="backDesign">Card Back Design:</label>
+    <select id="backDesign">
+      <option value="solid">Solid</option>
+      <option value="stripes">Stripes</option>
+      <option value="dots">Polka Dots</option>
+    </select>
+  </div>
+  <div>
+    <label for="backColor">Back Color:</label>
+    <input type="color" id="backColor" value="#0066cc" />
+  </div>
+  <div>
+    <label for="bgColor">Background Color:</label>
+    <input type="color" id="bgColor" value="#ffffff" />
+  </div>
+  <button id="createDeckBtn" style="align-self: flex-end;">Create Deck</button>
+</div>
+
+
+<div id="deck-container"></div>
+
+
+<script>
+(() => {
+  const deckContainer = document.getElementById('deck-container');
+  const createBtn = document.getElementById('createDeckBtn');
+  const minNumberInput = document.getElementById('minNumber');
+  const maxNumberInput = document.getElementById('maxNumber');
+  const numSetsInput = document.getElementById('numSets');
+  const cardWidthInput = document.getElementById('cardWidth');
+  const cardHeightInput = document.getElementById('cardHeight');
+  const backDesignSelect = document.getElementById('backDesign');
+  const backColorInput = document.getElementById('backColor');
+  const bgColorInput = document.getElementById('bgColor');
+
+
+  let deck = [];
+  let cardSize = {width: 120, height: 180};
+  let backDesign = 'solid';
+  let backColor = '#0066cc';
+
+
+  let dragCard = null;
+  let offsetX = 0;
+  let offsetY = 0;
+
+
+  function createBackPatternCanvas(design, color, width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, width, height);
+
+
+    ctx.strokeStyle = 'white';
+    ctx.fillStyle = 'white';
+
+
+    if (design === 'stripes') {
+      const stripeWidth = width / 10;
+      for (let i = 0; i < 10; i += 2) {
+        ctx.fillRect(i * stripeWidth, 0, stripeWidth, height);
+      }
+    } else if (design === 'dots') {
+      const radius = width / 15;
+      const spacingX = radius * 3;
+      const spacingY = radius * 3;
+      for (let y = spacingY / 2; y < height; y += spacingY) {
+        for (let x = spacingX / 2; x < width; x += spacingX) {
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+    }
+
+
+    return canvas.toDataURL();
+  }
+
+
+  function createCard(number, width, height, backDesign, backColor, zIndex) {
+    const card = document.createElement('div');
+    card.className = 'card'; // NO .flipped class here
+    card.style.width = width + 'px';
+    card.style.height = height + 'px';
+    card.style.top = '20px';
+    card.style.left = '20px';
+    card.style.zIndex = zIndex;
+
+
+    const face = document.createElement('div');
+    face.className = 'face';
+    face.textContent = number;
+    card.appendChild(face);
+
+
+    const back = document.createElement('div');
+    back.className = 'back';
+
+
+    const backDataURL = createBackPatternCanvas(backDesign, backColor, width, height);
+    back.style.backgroundImage = `url(${backDataURL})`;
+    back.style.backgroundSize = 'cover';
+    card.appendChild(back);
+
+
+    card.dataset.number = number;
+
+
+    return card;
+  }
+
+
+  function updateTopCardClickability() {
+    const cards = Array.from(deckContainer.querySelectorAll('.card'));
+    if (cards.length === 0) return;
+
+
+    const faceDownCards = cards.filter(c => !c.classList.contains('flipped'));
+    if (faceDownCards.length === 0) {
+      // All flipped - all draggable
+      cards.forEach(card => {
+        card.style.pointerEvents = 'auto';
+        card.style.cursor = 'grab';
+      });
+      return;
+    }
+
+
+    const topCard = faceDownCards.reduce((maxCard, c) => {
+      return (parseInt(c.style.zIndex) > parseInt(maxCard.style.zIndex)) ? c : maxCard;
+    }, faceDownCards[0]);
+
+
+    cards.forEach(card => {
+      card.style.pointerEvents = 'none';
+      if (card.classList.contains('flipped')) {
+        card.style.pointerEvents = 'auto';
+        card.style.cursor = 'grab';
+      }
+    });
+
+
+    topCard.style.pointerEvents = 'auto';
+    topCard.style.cursor = 'pointer';
+  }
+
+
+  function shuffleArray(arr) {
+    for(let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+
+  function onMouseMove(e) {
+    if (!dragCard) return;
+    const containerRect = deckContainer.getBoundingClientRect();
+    let x = e.clientX - containerRect.left - offsetX;
+    let y = e.clientY - containerRect.top - offsetY;
+
+
+    dragCard.style.position = 'absolute';
+    dragCard.style.left = x + 'px';
+    dragCard.style.top = y + 'px';
+  }
+
+
+  function onMouseUp() {
+    if (!dragCard) return;
+    dragCard.style.cursor = 'grab';
+    dragCard.style.zIndex = 1000 + parseInt(dragCard.dataset.originalZIndex || 0);
+    dragCard = null;
+    document.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseup', onMouseUp);
+    updateTopCardClickability();
+  }
+
+
+  function createDeck() {
+    deckContainer.innerHTML = '';
+    deck = [];
+
+
+    const minNumber = parseInt(minNumberInput.value);
+    const maxNumber = parseInt(maxNumberInput.value);
+    const numSets = parseInt(numSetsInput.value);
+    const width = parseInt(cardWidthInput.value);
+    const height = parseInt(cardHeightInput.value);
+    backDesign = backDesignSelect.value;
+    backColor = backColorInput.value;
+    const bgColor = bgColorInput.value;
+
+
+    cardSize = {width, height};
+    deckContainer.style.backgroundColor = bgColor;
+
+
+    if (minNumber > maxNumber) {
+      alert("Min number must be less than or equal to max number");
+      return;
+    }
+    if (numSets < 1) {
+      alert("Number of sets must be at least 1");
+      return;
+    }
+
+
+    for(let s=0; s<numSets; s++) {
+      for(let n=minNumber; n<=maxNumber; n++) {
+        deck.push(n);
+      }
+    }
+
+
+    shuffleArray(deck);
+
+
+    deck.forEach((num, index) => {
+      const zIndex = 1000 + index;
+      const card = createCard(num, width, height, backDesign, backColor, zIndex);
+      card.style.zIndex = zIndex;
+      card.dataset.originalZIndex = zIndex;
+      deckContainer.appendChild(card);
+
+
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (card !== getTopFaceDownCard()) return;
+
+
+        if (!card.classList.contains('flipped')) {
+          card.classList.add('flipped');
+          card.style.cursor = 'grab';
+          card.style.zIndex = 20000;
+          updateTopCardClickability();
+        }
+      });
+
+
+      card.addEventListener('mousedown', (e) => {
+        if (!card.classList.contains('flipped')) return;
+        dragCard = card;
+        const rect = card.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        card.style.cursor = 'grabbing';
+        card.style.zIndex = 30000;
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+        e.preventDefault();
+      });
+    });
+
+
+    updateTopCardClickability();
+  }
+
+
+  function getTopFaceDownCard() {
+    const cards = Array.from(deckContainer.querySelectorAll('.card'));
+    const faceDownCards = cards.filter(c => !c.classList.contains('flipped'));
+    if (faceDownCards.length === 0) return null;
+    return faceDownCards.reduce((maxCard, c) => {
+      return (parseInt(c.style.zIndex) > parseInt(maxCard.style.zIndex)) ? c : maxCard;
+    }, faceDownCards[0]);
+  }
+
+
+  createBtn.addEventListener('click', createDeck);
+
+
+  createDeck();
+
+
+})();
+</script>
+
+
+</body>
+</html>
